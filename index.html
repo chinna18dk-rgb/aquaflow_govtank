@@ -1,0 +1,1115 @@
+ <!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AquaFlow Dashboard | Real-Time Water Monitoring</title>
+    
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&family=Montserrat:wght@800;900&display=swap" rel="stylesheet">
+    
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- Leaflet CSS (FREE Maps) -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+    
+    <style>
+        :root {
+            --primary: #00BCD4;
+            --primary-dark: #0097A7;
+            --success: #4CAF50;
+            --danger: #F44336;
+            --warning: #FF9800;
+            --dark: #1A237E;
+            --light: #E3F2FD;
+        }
+        
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Poppins', sans-serif;
+            background: linear-gradient(135deg, #0c2461 0%, #1e3799 100%);
+            color: white;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+        
+        /* Animated Background */
+        .water-bg {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -1;
+            opacity: 0.1;
+            background: 
+                radial-gradient(circle at 20% 80%, var(--primary) 0%, transparent 50%),
+                radial-gradient(circle at 80% 20%, var(--warning) 0%, transparent 50%);
+            animation: float 20s infinite alternate;
+        }
+        
+        @keyframes float {
+            0% { transform: translate(0, 0) rotate(0deg); }
+            100% { transform: translate(30px, 30px) rotate(2deg); }
+        }
+        
+        /* Header */
+        .header {
+            background: rgba(26, 35, 126, 0.95);
+            padding: 1rem 2rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 4px 25px rgba(0, 0, 0, 0.4);
+            position: sticky;
+            top: 0;
+            z-index: 1000;
+            backdrop-filter: blur(10px);
+            border-bottom: 3px solid var(--primary);
+        }
+        
+        .logo {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+        
+        .logo-icon {
+            font-size: 2.8rem;
+            background: linear-gradient(45deg, var(--primary), #00E5FF);
+            background-clip: text;
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            animation: pulse 3s infinite;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.05); opacity: 0.8; }
+        }
+        
+        .logo-text h1 {
+            font-family: 'Montserrat', sans-serif;
+            font-size: 1.8rem;
+            background: linear-gradient(90deg, #00BCD4, #18FFFF);
+            background-clip: text;
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            letter-spacing: 1px;
+        }
+        
+        .logo-text p {
+            font-size: 0.9rem;
+            opacity: 0.9;
+            color: #BBDEFB;
+        }
+        
+        /* Live Stats */
+        .live-stats {
+            display: flex;
+            gap: 1.5rem;
+        }
+        
+        .stat-card {
+            text-align: center;
+            padding: 0.8rem 1.5rem;
+            background: rgba(255, 255, 255, 0.12);
+            border-radius: 15px;
+            min-width: 120px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            transition: transform 0.3s ease;
+        }
+        
+        .stat-card:hover {
+            transform: translateY(-5px);
+            background: rgba(255, 255, 255, 0.18);
+        }
+        
+        .stat-value {
+            font-size: 2.2rem;
+            font-weight: 800;
+            color: var(--primary);
+            text-shadow: 0 0 10px rgba(0, 188, 212, 0.5);
+        }
+        
+        .stat-label {
+            font-size: 0.85rem;
+            opacity: 0.9;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-top: 5px;
+        }
+        
+        /* Main Dashboard Layout */
+        .dashboard {
+            display: grid;
+            grid-template-columns: 1fr 380px;
+            gap: 1.5rem;
+            padding: 1.5rem;
+            max-width: 1600px;
+            margin: 0 auto;
+        }
+        
+        /* Map Container */
+        .map-container {
+            background: rgba(255, 255, 255, 0.08);
+            border-radius: 25px;
+            overflow: hidden;
+            box-shadow: 0 15px 35px rgba(0, 0, 0, 0.3);
+            backdrop-filter: blur(15px);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            height: calc(100vh - 150px);
+            position: relative;
+        }
+        
+        #map {
+            width: 100%;
+            height: 100%;
+            border-radius: 25px;
+        }
+        
+        .map-controls {
+            position: absolute;
+            top: 1rem;
+            right: 1rem;
+            z-index: 1000;
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+        
+        .map-btn {
+            width: 45px;
+            height: 45px;
+            border-radius: 50%;
+            background: white;
+            border: none;
+            color: var(--dark);
+            font-size: 1.2rem;
+            cursor: pointer;
+            transition: all 0.3s;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.2);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        .map-btn:hover {
+            background: var(--primary);
+            color: white;
+            transform: scale(1.1);
+        }
+        
+        /* Sidebar */
+        .sidebar {
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+        }
+        
+        .card {
+            background: rgba(255, 255, 255, 0.08);
+            border-radius: 20px;
+            padding: 1.5rem;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+            backdrop-filter: blur(15px);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            transition: transform 0.3s ease;
+        }
+        
+        .card:hover {
+            transform: translateY(-5px);
+            background: rgba(255, 255, 255, 0.12);
+        }
+        
+        .card-title {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1.5rem;
+            padding-bottom: 1rem;
+            border-bottom: 2px solid var(--primary);
+        }
+        
+        .card-title h2 {
+            font-size: 1.3rem;
+            display: flex;
+            align-items: center;
+            gap: 0.7rem;
+        }
+        
+        /* Pumps List */
+        .pumps-list {
+            max-height: 350px;
+            overflow-y: auto;
+            padding-right: 0.5rem;
+        }
+        
+        .pumps-list::-webkit-scrollbar {
+            width: 6px;
+        }
+        
+        .pumps-list::-webkit-scrollbar-track {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 10px;
+        }
+        
+        .pumps-list::-webkit-scrollbar-thumb {
+            background: var(--primary);
+            border-radius: 10px;
+        }
+        
+        .pump-card {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 15px;
+            padding: 1.2rem;
+            margin-bottom: 1rem;
+            border-left: 5px solid var(--primary);
+            transition: all 0.3s ease;
+            cursor: pointer;
+        }
+        
+        .pump-card:hover {
+            background: rgba(255, 255, 255, 0.1);
+            transform: translateX(8px);
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.2);
+        }
+        
+        .pump-card.water-available {
+            border-left-color: var(--success);
+        }
+        
+        .pump-card.water-unavailable {
+            border-left-color: var(--danger);
+        }
+        
+        .pump-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 0.8rem;
+        }
+        
+        .pump-name {
+            font-weight: 600;
+            font-size: 1.2rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        
+        .status-badge {
+            padding: 0.4rem 1rem;
+            border-radius: 20px;
+            font-size: 0.85rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        
+        .status-online {
+            background: rgba(76, 175, 80, 0.25);
+            color: var(--success);
+            border: 1px solid rgba(76, 175, 80, 0.4);
+        }
+        
+        .status-offline {
+            background: rgba(244, 67, 54, 0.25);
+            color: var(--danger);
+            border: 1px solid rgba(244, 67, 54, 0.4);
+        }
+        
+        .pump-details {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 0.8rem;
+            font-size: 0.9rem;
+            color: #BBDEFB;
+        }
+        
+        .detail-item {
+            display: flex;
+            align-items: center;
+            gap: 0.6rem;
+        }
+        
+        /* Analytics */
+        .analytics-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 1rem;
+            margin-top: 1rem;
+        }
+        
+        .metric-card {
+            text-align: center;
+            padding: 1.2rem;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 15px;
+            transition: all 0.3s ease;
+        }
+        
+        .metric-card:hover {
+            background: rgba(255, 255, 255, 0.1);
+            transform: scale(1.05);
+        }
+        
+        .metric-value {
+            font-size: 2rem;
+            font-weight: 800;
+            color: var(--primary);
+            margin-bottom: 0.3rem;
+        }
+        
+        .metric-label {
+            font-size: 0.85rem;
+            opacity: 0.9;
+        }
+        
+        /* Footer */
+        .footer {
+            text-align: center;
+            padding: 1.5rem;
+            color: #90CAF9;
+            font-size: 0.9rem;
+            border-top: 1px solid rgba(255, 255, 255, 0.1);
+            margin-top: 2rem;
+        }
+        
+        .footer-links {
+            display: flex;
+            justify-content: center;
+            gap: 2rem;
+            margin-top: 1rem;
+        }
+        
+        .footer-link {
+            color: #64B5F6;
+            text-decoration: none;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            transition: color 0.3s;
+        }
+        
+        .footer-link:hover {
+            color: var(--primary);
+        }
+        
+        /* Responsive */
+        @media (max-width: 1200px) {
+            .dashboard {
+                grid-template-columns: 1fr;
+            }
+            
+            .map-container {
+                height: 500px;
+            }
+        }
+        
+        @media (max-width: 768px) {
+            .header {
+                flex-direction: column;
+                gap: 1rem;
+                text-align: center;
+            }
+            
+            .live-stats {
+                justify-content: center;
+                flex-wrap: wrap;
+            }
+            
+            .stat-card {
+                min-width: 100px;
+                padding: 0.6rem 1rem;
+            }
+            
+            .dashboard {
+                padding: 1rem;
+            }
+            
+            .map-controls {
+                flex-direction: row;
+                top: auto;
+                bottom: 1rem;
+                right: 1rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- Animated Water Background -->
+    <div class="water-bg"></div>
+    
+    <!-- Header -->
+    <header class="header">
+        <div class="logo">
+            <div class="logo-icon">💧</div>
+            <div class="logo-text">
+                <h1>AquaFlow Finder</h1>
+                <p>Real-Time Rural Water Monitoring System</p>
+            </div>
+        </div>
+        
+        <div class="live-stats">
+            <div class="stat-card">
+                <div class="stat-value" id="totalPumps">0</div>
+                <div class="stat-label">Total Pumps</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value" id="activePumps">0</div>
+                <div class="stat-label">Water Available</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value" id="lastUpdate">0s</div>
+                <div class="stat-label">Last Update</div>
+            </div>
+        </div>
+    </header>
+    
+    <!-- Main Dashboard -->
+    <main class="dashboard">
+        <!-- Map Section -->
+        <div class="map-container">
+            <div id="map"></div>
+            <div class="map-controls">
+                <button class="map-btn" onclick="zoomIn()" title="Zoom In">
+                    <i class="fas fa-plus"></i>
+                </button>
+                <button class="map-btn" onclick="zoomOut()" title="Zoom Out">
+                    <i class="fas fa-minus"></i>
+                </button>
+                <button class="map-btn" onclick="locateUser()" title="My Location">
+                    <i class="fas fa-location-arrow"></i>
+                </button>
+                <button class="map-btn" onclick="refreshData()" title="Refresh Data">
+                    <i class="fas fa-sync-alt"></i>
+                </button>
+                <button class="map-btn" onclick="toggleFullscreen()" title="Fullscreen">
+                    <i class="fas fa-expand"></i>
+                </button>
+            </div>
+        </div>
+        
+        <!-- Sidebar -->
+        <div class="sidebar">
+            <!-- Pumps List -->
+            <div class="card">
+                <div class="card-title">
+                    <h2><i class="fas fa-water"></i> Water Pumps</h2>
+                    <span class="status-badge status-online" id="connectionStatus">
+                        <i class="fas fa-circle" style="font-size: 0.7rem;"></i> LIVE
+                    </span>
+                </div>
+                <div class="pumps-list" id="pumpsList">
+                    <!-- Pumps will be loaded here -->
+                    <div class="pump-card">
+                        <div class="pump-header">
+                            <div class="pump-name"><i class="fas fa-spinner fa-spin"></i> Loading...</div>
+                            <div class="status-badge status-offline">OFFLINE</div>
+                        </div>
+                        <div class="pump-details">
+                            <div class="detail-item">
+                                <i class="fas fa-clock"></i>
+                                <span>Connecting to Firebase...</span>
+                            </div>
+                            <div class="detail-item">
+                                <i class="fas fa-battery-full"></i>
+                                <span>--%</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Analytics -->
+            <div class="card">
+                <div class="card-title">
+                    <h2><i class="fas fa-chart-line"></i> Analytics</h2>
+                </div>
+                <div class="analytics-grid">
+                    <div class="metric-card">
+                        <div class="metric-value" id="uptime">0%</div>
+                        <div class="metric-label">System Uptime</div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-value" id="coverage">0%</div>
+                        <div class="metric-label">Village Coverage</div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-value" id="avgResponse">0s</div>
+                        <div class="metric-label">Avg Response</div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-value" id="villages">0</div>
+                        <div class="metric-label">Villages</div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- System Status -->
+            <div class="card">
+                <div class="card-title">
+                    <h2><i class="fas fa-heartbeat"></i> System Health</h2>
+                </div>
+                <div class="pump-details">
+                    <div class="detail-item">
+                        <i class="fas fa-database" style="color: #4CAF50;"></i>
+                        <span>Firebase: <strong id="firebaseStatus">Connecting...</strong></span>
+                    </div>
+                    <div class="detail-item">
+                        <i class="fas fa-satellite" style="color: #FF9800;"></i>
+                        <span>Last Sync: <strong id="lastSync">--:--</strong></span>
+                    </div>
+                    <div class="detail-item">
+                        <i class="fas fa-microchip" style="color: #00BCD4;"></i>
+                        <span>ESP32: <strong id="espStatus">Online</strong></span>
+                    </div>
+                    <div class="detail-item">
+                        <i class="fas fa-shield-alt" style="color: #9C27B0;"></i>
+                        <span>Status: <strong id="systemStatus">Operational</strong></span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+    
+    <!-- Footer -->
+    <footer class="footer">
+        <p>AquaFlow Finder © 2024 | Real-Time Water Monitoring System | Made with 💧 for Rural India</p>
+        <div class="footer-links">
+            <a href="#" class="footer-link" onclick="exportData()">
+                <i class="fas fa-download"></i> Export Data
+            </a>
+            <a href="#" class="footer-link" onclick="showHelp()">
+                <i class="fas fa-question-circle"></i> Help
+            </a>
+            <a href="#" class="footer-link" onclick="toggleTheme()">
+                <i class="fas fa-moon"></i> Dark Mode
+            </a>
+        </div>
+    </footer>
+
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <script>
+        // ================= FIREBASE CONFIGURATION =================
+        // REPLACE WITH YOUR ACTUAL FIREBASE CONFIG
+        const firebaseConfig = {
+            apiKey: "AIzaSyCPhAvthJ91hk9AqjxKcNmyIQXtICQCTR0",
+            authDomain: "aquaflowfinder.firebaseapp.com",
+            databaseURL: "https://aquaflowfinder-default-rtdb.firebaseio.com",
+            projectId: "aquaflowfinder",
+            storageBucket: "aquaflowfinder.firebasestorage.app",
+            messagingSenderId: "815365868952",
+            appId: "1:815365868952:web:1023145f5dee136fe42fed"
+    };
+        // Initialize Firebase
+        firebase.initializeApp(firebaseConfig);
+        const database = firebase.database();
+
+        // ================= LEAFLET MAP INITIALIZATION =================
+        let map;
+        let markers = {};
+        let lastUpdateTime = Date.now();
+        let updateInterval;
+
+        // Initialize map
+        function initMap() {
+            // Start centered on India
+            map = L.map('map').setView([20.5937, 78.9629], 5);
+            
+            // Add OpenStreetMap tiles (FREE)
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+                maxZoom: 19
+            }).addTo(map);
+            
+            // Add scale control
+            L.control.scale({position: 'bottomleft'}).addTo(map);
+            
+            // Load pump data from Firebase
+            loadPumpData();
+            
+            // Start auto-update
+            startAutoUpdate();
+            
+            console.log('Map initialized successfully');
+        }
+
+        // ================= FIREBASE DATA LOADING =================
+       function loadPumpData() {
+    console.log('Connecting to Firebase at /aqua...');
+    
+    // Listen for real-time updates at /aqua
+    database.ref('aqua').on('value', (snapshot) => {
+        const pumpData = snapshot.val();
+        if (!pumpData) {
+            console.log('No data found at /aqua');
+            showNoDataMessage();
+            return;
+        }
+        
+        console.log('Pump data received:', pumpData);
+        
+        // Update all UI components
+        updatePumpList(pumpData);
+        updateMapMarkers(pumpData);
+        updateStatistics(pumpData);
+        
+        // Update connection status
+        lastUpdateTime = Date.now();
+        updateConnectionStatus();
+        
+        // Update Firebase status
+        document.getElementById('firebaseStatus').textContent = 'Connected';
+        document.getElementById('firebaseStatus').style.color = '#4CAF50';
+        
+    }, (error) => {
+        console.error('Firebase connection error:', error);
+        document.getElementById('firebaseStatus').textContent = 'Disconnected';
+        document.getElementById('firebaseStatus').style.color = '#F44336';
+    });
+}
+
+        // ================= UPDATE PUMP LIST =================
+ function updatePumpList(pumpsData) {
+    const pumpsList = document.getElementById('pumpsList');
+    pumpsList.innerHTML = '';
+    
+    if (!pumpsData) {
+        showNoDataMessage();
+        return;
+    }
+    
+    let totalPumps = 0;
+    let activePumps = 0;
+    
+    // Loop through ALL pumps (pump1, pump2, etc.)
+    Object.entries(pumpsData).forEach(([pumpId, pumpData]) => {
+        totalPumps++;
+        const hasWater = pumpData.water === true;
+        if (hasWater) activePumps++;
+        
+        const lastUpdate = pumpData.time ? formatTimeAgo(pumpData.time) : 'Unknown';
+        const battery = 85; // Default
+        const lat = pumpData.lat ? pumpData.lat.toFixed(6) : 'N/A';
+        const lng = pumpData.lng ? pumpData.lng.toFixed(6) : 'N/A';
+        const pumpName = pumpData.name || pumpId;
+        
+        // Create pump card
+        const pumpCard = document.createElement('div');
+        pumpCard.className = `pump-card ${hasWater ? 'water-available' : 'water-unavailable'}`;
+        pumpCard.onclick = () => centerOnPump(pumpData.lat, pumpData.lng);
+        
+        pumpCard.innerHTML = `
+            <div class="pump-header">
+                <div class="pump-name">
+                    <i class="fas fa-water"></i>
+                    ${pumpName}
+                </div>
+                <div class="status-badge ${hasWater ? 'status-online' : 'status-offline'}">
+                    ${hasWater ? '💧 WATER' : '🚫 NO WATER'}
+                </div>
+            </div>
+            <div class="pump-details">
+                <div class="detail-item">
+                    <i class="fas fa-clock"></i>
+                    <span>${lastUpdate}</span>
+                </div>
+                <div class="detail-item">
+                    <i class="fas fa-battery-full"></i>
+                    <span>${battery}%</span>
+                </div>
+                <div class="detail-item">
+                    <i class="fas fa-map-marker-alt"></i>
+                    <span>${lat}</span>
+                </div>
+                <div class="detail-item">
+                    <i class="fas fa-longitude"></i>
+                    <span>${lng}</span>
+                </div>
+            </div>
+        `;
+        
+        pumpsList.appendChild(pumpCard);
+    });
+    
+    // Update header stats
+    document.getElementById('totalPumps').textContent = totalPumps;
+    document.getElementById('activePumps').textContent = activePumps;
+}
+
+        // ================= UPDATE MAP MARKERS =================
+  function updateMapMarkers(pumpsData) {
+    // Clear existing markers
+    Object.values(markers).forEach(marker => map.removeLayer(marker));
+    markers = {};
+    
+    if (!pumpsData) return;
+    
+    // Create bounds to fit all markers
+    const bounds = L.latLngBounds();
+    
+    // Loop through all pumps
+    Object.entries(pumpsData).forEach(([pumpId, pumpData]) => {
+        if (!pumpData.lat || !pumpData.lng) return;
+        
+        // Add to bounds
+        bounds.extend([pumpData.lat, pumpData.lng]);
+        
+        // Create custom icon
+        const icon = L.divIcon({
+            html: `
+                <div style="
+                    width: 45px;
+                    height: 45px;
+                    background: ${pumpData.water ? '#4CAF50' : '#F44336'};
+                    border-radius: 50%;
+                    border: 4px solid white;
+                    box-shadow: 0 0 20px rgba(0,0,0,0.5);
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    color: white;
+                    font-size: 20px;
+                    font-weight: bold;
+                    cursor: pointer;
+                ">
+                    ${pumpData.water ? '💧' : '🚫'}
+                </div>
+            `,
+            className: 'custom-marker',
+            iconSize: [45, 45],
+            iconAnchor: [22, 45]
+        });
+        
+        // Create marker
+        const marker = L.marker([pumpData.lat, pumpData.lng], {
+            icon: icon,
+            title: `${pumpData.name || pumpId}: ${pumpData.water ? 'Water Available' : 'No Water'}`
+        }).addTo(map);
+        
+        // Create popup content
+        const popupContent = `
+            <div style="padding: 15px; min-width: 280px; font-family: 'Poppins', sans-serif;">
+                <h3 style="color: #00BCD4; margin: 0 0 10px 0; border-bottom: 2px solid #00BCD4; padding-bottom: 5px;">
+                    <i class="fas fa-water"></i> ${pumpData.name || pumpId}
+                </h3>
+                
+                <div style="margin: 10px 0; display: flex; align-items: center; gap: 10px;">
+                    <span style="font-weight: bold; color: #555;">Status:</span>
+                    <span style="
+                        color: ${pumpData.water ? '#4CAF50' : '#F44336'}; 
+                        font-weight: bold; 
+                        padding: 5px 15px; 
+                        background: ${pumpData.water ? 'rgba(76, 175, 80, 0.1)' : 'rgba(244, 67, 54, 0.1)'}; 
+                        border-radius: 20px;
+                        border: 1px solid ${pumpData.water ? 'rgba(76, 175, 80, 0.3)' : 'rgba(244, 67, 54, 0.3)'};
+                    ">
+                        ${pumpData.water ? '💧 Water Available' : '🚫 No Water'}
+                    </span>
+                </div>
+                
+                <div style="margin: 10px 0;">
+                    <div style="font-weight: bold; color: #555; margin-bottom: 5px;">Location:</div>
+                    <div style="color: #666; font-size: 14px;">
+                        <i class="fas fa-latitude"></i> ${pumpData.lat.toFixed(6)}<br>
+                        <i class="fas fa-longitude"></i> ${pumpData.lng.toFixed(6)}
+                    </div>
+                </div>
+                
+                <div style="margin: 10px 0;">
+                    <div style="font-weight: bold; color: #555; margin-bottom: 5px;">Last Update:</div>
+                    <div style="color: #666; font-size: 14px;">
+                        ${formatTimeAgo(pumpData.time)}
+                    </div>
+                </div>
+                
+                <div style="margin: 10px 0;">
+                    <div style="font-weight: bold; color: #555; margin-bottom: 5px;">Pump ID:</div>
+                    <div style="color: #666; font-size: 14px;">
+                        ${pumpId}
+                    </div>
+                </div>
+            </div>
+        `;
+        
+        // Bind popup
+        marker.bindPopup(popupContent);
+        
+        // Store marker reference
+        markers[pumpId] = marker;
+    });
+    
+    // Fit map to show all markers if there are multiple
+    if (Object.keys(pumpsData).length > 1) {
+        map.fitBounds(bounds, { padding: [50, 50] });
+    } else if (Object.keys(pumpsData).length === 1) {
+        // Center on the single pump
+        const firstPump = Object.values(pumpsData)[0];
+        map.setView([firstPump.lat, firstPump.lng], 14);
+    }
+}
+
+        // ================= UPDATE STATISTICS =================
+ function updateStatistics(pumpsData) {
+    if (!pumpsData) return;
+    
+    const pumps = Object.values(pumpsData);
+    const totalPumps = pumps.length;
+    const activePumps = pumps.filter(p => p.water === true).length;
+    
+    // Update analytics
+    document.getElementById('uptime').textContent = 
+        totalPumps > 0 ? `${Math.round((activePumps / totalPumps) * 100)}%` : '0%';
+    document.getElementById('coverage').textContent = 
+        totalPumps > 0 ? `${Math.min(totalPumps * 50, 100)}%` : '0%';
+    document.getElementById('villages').textContent = totalPumps;
+    
+    // Calculate average response time
+    if (pumps.length > 0) {
+        const now = Math.floor(Date.now() / 1000);
+        let totalDelay = 0;
+        let count = 0;
+        
+        pumps.forEach(pump => {
+            if (pump.time) {
+                totalDelay += (now - pump.time);
+                count++;
+            }
+        });
+        
+        const avgDelay = count > 0 ? Math.round(totalDelay / count) : 0;
+        document.getElementById('avgResponse').textContent = `${avgDelay}s`;
+    }
+}
+
+        // ================= MAP CONTROLS =================
+        function zoomIn() {
+            map.zoomIn();
+        }
+
+        function zoomOut() {
+            map.zoomOut();
+        }
+
+        function locateUser() {
+            if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition((position) => {
+                    const userLat = position.coords.latitude;
+                    const userLng = position.coords.longitude;
+                    
+                    map.setView([userLat, userLng], 14);
+                    
+                    // Add user marker
+                    L.marker([userLat, userLng], {
+                        icon: L.divIcon({
+                            html: '<div style="background: #FF9800; color: white; border-radius: 50%; width: 35px; height: 35px; display: flex; align-items: center; justify-content: center; border: 3px solid white; box-shadow: 0 0 15px rgba(0,0,0,0.3);"><i class="fas fa-user"></i></div>',
+                            className: 'user-marker',
+                            iconSize: [35, 35],
+                            iconAnchor: [17, 35]
+                        })
+                    }).addTo(map)
+                    .bindPopup("Your Location")
+                    .openPopup();
+                    
+                }, () => {
+                    alert('Unable to get your location. Please check location permissions.');
+                });
+            } else {
+                alert('Geolocation is not supported by your browser.');
+            }
+        }
+
+        function centerOnPump(lat, lng) {
+            if (lat && lng) {
+                map.setView([lat, lng], 16);
+                
+                // Find and open marker popup
+                const pumpId = Object.keys(markers).find(id => {
+                    const marker = markers[id];
+                    const markerLatLng = marker.getLatLng();
+                    return Math.abs(markerLatLng.lat - lat) < 0.0001 && 
+                           Math.abs(markerLatLng.lng - lng) < 0.0001;
+                });
+                
+                if (pumpId && markers[pumpId]) {
+                    markers[pumpId].openPopup();
+                }
+            }
+        }
+
+        function refreshData() {
+            // Force reload from Firebase
+            database.ref('pumps').once('value').then((snapshot) => {
+                const pumps = snapshot.val();
+                if (pumps) {
+                    updatePumpList(pumps);
+                    updateMapMarkers(pumps);
+                    updateStatistics(pumps);
+                }
+            });
+            
+            // Visual feedback
+            const btn = event?.target?.closest('.map-btn');
+            if (btn) {
+                const original = btn.innerHTML;
+                btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
+                setTimeout(() => {
+                    btn.innerHTML = original;
+                }, 1000);
+            }
+        }
+
+        function toggleFullscreen() {
+            const elem = document.documentElement;
+            if (!document.fullscreenElement) {
+                elem.requestFullscreen().catch(err => {
+                    console.log('Fullscreen error:', err);
+                });
+            } else {
+                document.exitFullscreen();
+            }
+        }
+
+        // ================= UTILITY FUNCTIONS =================
+        function formatTimeAgo(timestamp) {
+            if (!timestamp) return 'Never';
+            
+            const now = Math.floor(Date.now() / 1000);
+            const diff = now - timestamp;
+            
+            if (diff < 60) return 'Just now';
+            if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
+            if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
+            return `${Math.floor(diff / 86400)}d ago`;
+        }
+
+        function updateConnectionStatus() {
+            const now = Date.now();
+            const diff = Math.floor((now - lastUpdateTime) / 1000);
+            
+            let display;
+            if (diff < 60) display = `${diff}s ago`;
+            else if (diff < 3600) display = `${Math.floor(diff / 60)}m ago`;
+            else display = `${Math.floor(diff / 3600)}h ago`;
+            
+            document.getElementById('lastUpdate').textContent = display;
+            document.getElementById('lastSync').textContent = display;
+        }
+
+        function startAutoUpdate() {
+            // Update last sync time every 5 seconds
+            setInterval(updateConnectionStatus, 5000);
+            
+            // Auto-refresh data every 30 seconds
+            setInterval(() => {
+                database.ref('pumps').once('value').then((snapshot) => {
+                    const pumps = snapshot.val();
+                    if (pumps) {
+                        updateStatistics(pumps);
+                    }
+                });
+            }, 30000);
+            
+            // Blink connection status
+            setInterval(() => {
+                const status = document.getElementById('connectionStatus');
+                status.style.opacity = status.style.opacity === '0.5' ? '1' : '0.5';
+            }, 1000);
+        }
+
+        function showNoDataMessage() {
+            const pumpsList = document.getElementById('pumpsList');
+            pumpsList.innerHTML = `
+                <div class="pump-card">
+                    <div class="pump-header">
+                        <div class="pump-name"><i class="fas fa-exclamation-triangle"></i> No Data</div>
+                    </div>
+                    <div class="pump-details">
+                        <div class="detail-item">
+                            <i class="fas fa-info-circle"></i>
+                            <span>Waiting for ESP32 to send data...</span>
+                        </div>
+                        <div class="detail-item">
+                            <i class="fas fa-clock"></i>
+                            <span>Check ESP32 is powered and connected</span>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        // ================= UI ENHANCEMENTS =================
+        function exportData() {
+            alert('Export feature would download CSV of pump data.');
+            // Implement CSV export if needed
+        }
+
+        function showHelp() {
+            alert('AquaFlow Finder Help:\n\n1. Blue markers = Water available\n2. Red markers = No water\n3. Click markers for details\n4. Click pump cards to center map\n5. Data updates automatically every 5 minutes');
+        }
+
+        function toggleTheme() {
+            document.body.classList.toggle('dark-mode');
+            const icon = document.querySelector('[onclick="toggleTheme()"] i');
+            if (document.body.classList.contains('dark-mode')) {
+                icon.className = 'fas fa-sun';
+                document.body.style.background = '#121212';
+            } else {
+                icon.className = 'fas fa-moon';
+                document.body.style.background = 'linear-gradient(135deg, #0c2461 0%, #1e3799 100%)';
+            }
+        }
+
+        // ================= INITIALIZATION =================
+        // Initialize when page loads
+        document.addEventListener('DOMContentLoaded', function() {
+            console.log('AquaFlow Dashboard initializing...');
+            
+            // Initialize map
+            initMap();
+            
+            // Set initial status
+            document.getElementById('firebaseStatus').textContent = 'Connecting...';
+            document.getElementById('espStatus').textContent = 'Waiting...';
+            document.getElementById('systemStatus').textContent = 'Initializing';
+            
+            console.log('Dashboard initialized successfully');
+        });
+
+        // Handle errors
+        window.addEventListener('error', function(e) {
+            console.error('Dashboard error:', e.error);
+            document.getElementById('systemStatus').textContent = 'Error';
+            document.getElementById('systemStatus').style.color = '#F44336';
+        });
+
+        // Handle Firebase connection changes
+        database.ref('.info/connected').on('value', (snapshot) => {
+            if (snapshot.val() === true) {
+                console.log('Firebase: Connected');
+                document.getElementById('firebaseStatus').textContent = 'Connected';
+                document.getElementById('firebaseStatus').style.color = '#4CAF50';
+            } else {
+                console.log('Firebase: Disconnected');
+                document.getElementById('firebaseStatus').textContent = 'Disconnected';
+                document.getElementById('firebaseStatus').style.color = '#F44336';
+            }
+        });
+    </script>
+</body>
+</html>
